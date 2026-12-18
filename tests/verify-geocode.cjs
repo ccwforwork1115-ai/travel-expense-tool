@@ -14,7 +14,7 @@ harness+=`(async()=>{
  try{await vm.runInContext('geocode('+JSON.stringify(query)+')',context);assert.fail();}catch(e){assert.equal(e.locationQuery,query);}
  context.fetch=async()=>({ok:true,json:async()=>[{lat:'23.4',lon:'120.2',display_name:'嘉義縣測試地址'}]});
  const approximate=await vm.runInContext('geocode('+JSON.stringify(query)+')',context);assert.equal(approximate.approximate,true);assert.equal(approximate.lat,23.4);context.fetch=async()=>({ok:true,json:async()=>[{lat:'23.4',lon:'120.2',display_name:query}]});const point=await vm.runInContext('geocode('+JSON.stringify(query)+')',context);assert.equal(point.lat,23.4);
- for(const path of ['index.html','出差旅費計算工具.html'])assert(fs.readFileSync(path,'utf8').includes(fs.readFileSync('app.js','utf8')));
+ assert(fs.readFileSync('index.html','utf8').includes(fs.readFileSync('app.js','utf8')));
  console.log('PASS: no-result recovery, encoded Google search, clearing stale action, service failure, successful lookup, HTML sync');
 })();`;
 new Function('require',harness)(require);

@@ -1,0 +1,10 @@
+# 公務文件與個人資料不放進公開的 GitHub 網站
+*.pdf
+*.xlsx
+*.xls
+*.doc
+
+# Office 暫存檔與系統檔
+~$*
+Thumbs.db
+desktop.ini

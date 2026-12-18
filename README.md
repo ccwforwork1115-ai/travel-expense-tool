@@ -62,9 +62,22 @@
 
 ## 網站檔案與維護
 
-首頁 index.html 為單檔工具；出差旅費計算工具.html 為相同功能的另存版本，app.js 保留程式來源。固定里程與常用地點功能不需道路查詢，地圖及其他路線查詢需要網路。
+首頁 index.html 為單檔工具，app.js 保留程式來源。原本相同內容的另存版本「出差旅費計算工具.html」已於 2026-12-18 改為轉址頁，舊連結會自動轉到 index.html（保留網址參數）；本機使用時直接開啟 index.html 即可。固定里程與常用地點功能不需道路查詢，地圖及其他路線查詢需要網路。
 
-更新程式時需同步 app.js 與兩個 HTML 內嵌程式。固定里程資料位於 suppliedMileage，內建地點位於 suppliedPlaces。匯入里程及地點的 JSON 為資料來源備份。
+更新程式時需同步 app.js 與 index.html 的內嵌程式。固定里程資料位於 suppliedMileage，內建地點位於 suppliedPlaces。匯入里程及地點的 JSON 為資料來源備份。
+
+資料夾結構（2026-12-18 整理）：
+
+| 位置 | 內容 |
+|---|---|
+| index.html、app.js | 網頁工具本體（GitHub Pages 首頁、程式來源）；QR code 指向網站根目錄，即 index.html |
+| 出差旅費計算工具.html | 舊網址轉址頁，不含程式，不需同步 |
+| docs/ | 網頁提供下載的文件（巡迴教師交通費報支流程檢核表） |
+| data/ | 匯入資料備份：imported-mileage.json、imported-places.json（網頁不讀取這兩個檔案） |
+| tests/ | 驗證程式。`node tests/verify-route.cjs` 測試道路路線（需要網路）；verify-geocode.cjs 需要搭配 verify.cjs 與 center-addresses.json，這兩個檔案目前不在此資料夾 |
+| .gitignore | 排除 PDF、Excel、舊版 Word 與 Office 暫存檔，避免公務文件被上傳到公開網站 |
+
+巡迴教師的掃描檔與登打表已移到上層的「01.差旅費/巡迴教師交通費」，不放在工具資料夾內。下方更新紀錄提到的其他驗證程式（如 verify-multi-mileage.cjs、compact-layout.cjs）及 center-addresses.json、google-mileage.json 等備份，目前都不在此資料夾。
 
 ## 停止訂閱 ChatGPT 後仍可使用
 
@@ -225,3 +238,16 @@ Google Maps 起點標示修正：Google 可能將興中國小指定座標標示�
 - 已通過 Chrome 無介面操作驗證：選擇群組、新增、清單顯示、重複防止、移出、取消刪除、確認刪除、行程保留及空白輸入檢查。
 
 - 送件提醒新增第 4 點：如行程交通費有專案補助款（例如參加輔導團），送件時請告知會計室。第 5 點提醒巡迴教師日常巡迴行程先依檢核表核對，再送輔導室承辦人，並提供 [巡迴教師交通費報支流程檢核表（Word）](docs/巡迴教師交通費報支流程檢核表.docx) 下載。原始 Word 檔保留於 docs 目錄。
+
+## 2026-12-18 更新：道路路線改用 Valhalla
+
+- 道路里程查詢由 OSRM 公開示範伺服器改為 Valhalla（FOSSGIS 公開伺服器 valhalla1.openstreetmap.de，OpenStreetMap 路網，免金鑰，允許跨網域，本機開檔也可使用）。
+- 汽車：auto 模式，一般路線與避開高速公路路線各查一次，合併候選後取最短。
+- 機車：motor_scooter 模式，依道路的機車通行限制規劃，自動避開國道及快速道路，不再用汽車路線排除國道來近似；最高速度設定 60 公里。
+- 資料夾整理：匯入資料備份移到 data/，驗證程式移到 tests/，新增 tests/verify-route.cjs；巡迴教師掃描檔與登打表移出工具資料夾；新增 .gitignore 排除 PDF、Excel 等公務文件。
+- Valhalla 無法使用時，自動改用原本的 OSRM 查詢，計算明細的「路線比較」會註明「改用 OSRM 備援」。
+- 地圖右下角加上「路線 Valhalla／© OpenStreetMap 貢獻者」出處標示。
+- 地址定位仍使用 Nominatim，門牌地址常查不到（例如「嘉義縣朴子市山通路11號」），這是目前主要的誤差來源。TGOS 門牌定位需要向內政部申請 AppID／APIKey（未帶金鑰時服務回覆「參數 oTokenString 不可為空值」），取得後再接入。
+- 比對 8 所國中的表列里程（以 Nominatim 定位學校位置），扣除差異特別大的過溝國中，Valhalla 汽車最短路線平均差 0.6 公里，原 OSRM 平均差 1.4 公里。
+- 另存版本「出差旅費計算工具.html」原與 index.html 完全相同，改為轉址頁：舊連結自動轉到 index.html，之後只維護 index.html。已用 Chrome 無介面模式驗證轉址及網址參數保留。
+- 驗證：node --check app.js；新路線函式以真實伺服器測試汽車、機車、多點及 OSRM 備援；Chrome 無介面模式實際計算機車單站（新港奉天宮，34 元，地圖畫出去回程）及汽車兩站（142 元），無 JavaScript 錯誤；兩份 HTML 內嵌程式與 app.js 一致。

@@ -304,11 +304,23 @@ function fixedMileage(value){if(isCountyDistrictPlace(value))return {outKm:count
 function fixed(){return addresses().length===1&&hasFixedOrigin(addresses()[0])&&!!fixedMileage(addresses()[0]);}
 function invalidate(){$('calculationDetails').hidden=true;$('moreInfo').open=false;revision++;cache=null;$('result').hidden=true;clearMap();status('設定已修改，請重新計算。');$('mapNote').hidden=false;}
 function clearMap(){if(map)layers.forEach(l=>map.removeLayer(l));layers=[];}
-try{if(typeof L!=='undefined'){map=L.map('map').setView([23.55,120.43],10);const tw=L.tileLayer('https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}',{attribution:'國土測繪中心',maxZoom:19}),carto=L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap © CARTO',maxZoom:19});tw.addTo(map);L.control.layers({'台灣通用電子地圖':tw,'CARTO 地圖':carto}).addTo(map);}}catch(e){status('地圖載入失敗；仍可計算固定行程。');}
+try{if(typeof L!=='undefined'){map=L.map('map').setView([23.55,120.43],10);const tw=L.tileLayer('https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}',{attribution:'國土測繪中心',maxZoom:19}),carto=L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap © CARTO',maxZoom:19});tw.addTo(map);map.attributionControl.addAttribution('路線 Valhalla／© OpenStreetMap 貢獻者');L.control.layers({'台灣通用電子地圖':tw,'CARTO 地圖':carto}).addTo(map);}}catch(e){status('地圖載入失敗；仍可計算固定行程。');}
 async function json(url){const response=await fetch(url,{signal:AbortSignal.timeout(15000)});if(!response.ok)throw Error('查詢服務暫時無法使用，請稍後重試。');return response.json();}
 async function geocode(query){const placeLabel=query,originalQuery=query;query=placeAddress(query);const point=coordinatePoint(query);if(point)return {lat:point.lat,lon:point.lon,label:placeLabel.trim(),outside:false};const exactKey=value=>String(value||'').trim().replace(/台/g,'臺').replace(/\s/g,'');const explicit=/(?:縣|市)/.test(query);const candidates=explicit?[query]:['嘉義縣 '+query,'嘉義市 '+query,query];try{for(const q of candidates){const data=await json('https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=5&countrycodes=tw&accept-language=zh-TW&q='+encodeURIComponent(q));if(data.length){const exact=data.find(x=>[x.name,x.display_name].some(value=>value&&exactKey(value)===exactKey(query))),p=exact||data.find(x=>x.display_name.includes('嘉義縣'))||data[0];return {approximate:!exact,lat:+p.lat,lon:+p.lon,label:placeLabel===query?p.display_name:placeLabel,outside:!p.display_name.includes('嘉義縣')};}}throw Error('目前地圖服務無法定位：「'+originalQuery+'」。請改用 Google Maps 查看本次行程路線。');}catch(error){error.locationQuery=originalQuery;throw error;}}
 function shortest(routes){return routes.reduce((a,b)=>b.distance<a.distance?b:a);}
+// 路線服務：Valhalla（FOSSGIS 公開伺服器，OpenStreetMap 路網）。汽車用 auto，機車用 motor_scooter（避開國道、快速道路）。
+const valhallaServer='https://valhalla1.openstreetmap.de/route';
+function decodeValhallaShape(shape){const coords=[];let index=0,lat=0,lon=0;while(index<shape.length){for(let axis=0;axis<2;axis++){let shift=0,result=0,byte;do{byte=shape.charCodeAt(index++)-63;result|=(byte&0x1f)<<shift;shift+=5;}while(byte>=0x20);const delta=result&1?~(result>>1):result>>1;if(axis===0)lat+=delta;else lon+=delta;}coords.push([lon/1e6,lat/1e6]);}return coords;}
+function valhallaTrip(trip){return {distance:trip.summary.length*1000,geometry:{coordinates:trip.legs.flatMap(leg=>decodeValhallaShape(leg.shape))}};}
+async function valhallaRoutes(points,costing,options={}){const body={locations:points.map(p=>({lat:p.lat,lon:p.lon})),costing,costing_options:{[costing]:options},units:'kilometers',directions_type:'none',...(points.length===2?{alternates:2}:{})};const d=await json(valhallaServer+'?json='+encodeURIComponent(JSON.stringify(body)));if(!d.trip)return [];return [d.trip,...(d.alternates||[]).map(a=>a.trip)].map(valhallaTrip);}
 async function route(points,scooter){
+ const candidates=[];
+ const variants=scooter?[['motor_scooter',{top_speed:60}]]:[['auto',{}],['auto',{use_highways:0}]];
+ for(const [costing,options] of variants){try{candidates.push(...await valhallaRoutes(points,costing,options));}catch(e){}}
+ if(candidates.length){const selected=shortest(candidates);return {...selected,selectionNote:'Valhalla '+(scooter?'機車':'汽車')+'模式比較 '+candidates.length+' 條候選路線，採最短 '+(selected.distance/1000).toFixed(1)+' 公里'};}
+ const fallback=await osrmRoute(points,scooter);return {...fallback,selectionNote:'Valhalla 暫時無法使用，改用 OSRM 備援；'+fallback.selectionNote};
+}
+async function osrmRoute(points,scooter){
  const base='https://router.project-osrm.org/route/v1/driving/'+points.map(p=>p.lon+','+p.lat).join(';')+'?overview=full&geometries=geojson&alternatives=true&steps=true';
  const candidates=[];let excluded=false;
  try{const d=await json(base+'&exclude=motorway');if(d.code==='Ok'&&d.routes?.length){candidates.push(...d.routes);excluded=true;}}catch(e){}
